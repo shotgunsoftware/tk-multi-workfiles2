@@ -308,6 +308,13 @@ configuration:
                    reset
       default_value: False
 
+    saveas_minimum_version:
+      type: int
+      description: The minimum version number that can be used when saving a work file
+                   using the save-as command. Defaults to 1. Set to 0 to allow saving
+                   work files as version 0.
+      default_value: 1
+
 # the Shotgun fields that this app needs in order to operate correctly
 requires_shotgun_fields:
 

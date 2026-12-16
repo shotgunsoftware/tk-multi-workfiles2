@@ -90,6 +90,7 @@ class WorkArea(object):
         # context-specific settings:
         self.save_as_default_name = ""
         self.save_as_prefer_version_up = False
+        self.save_as_minimum_version = 1
         self.version_compare_ignore_fields = []
         self.valid_file_extensions = []
 
@@ -123,6 +124,7 @@ class WorkArea(object):
         user_work_area.publish_template = self.publish_template
         user_work_area.save_as_default_name = self.save_as_default_name
         user_work_area.save_as_prefer_version_up = self.save_as_prefer_version_up
+        user_work_area.save_as_minimum_version = self.save_as_minimum_version
         user_work_area.version_compare_ignore_fields = copy.deepcopy(
             self.version_compare_ignore_fields
         )
@@ -257,6 +259,7 @@ class WorkArea(object):
         settings_to_find = [
             "saveas_default_name",
             "saveas_prefer_version_up",
+            "saveas_minimum_version",
             "version_compare_ignore_fields",
             "file_extensions",
         ]
@@ -282,6 +285,13 @@ class WorkArea(object):
         self.save_as_prefer_version_up = resolved_settings.get(
             "saveas_prefer_version_up", False
         )
+        try:
+            # a negative version number doesn't make sense, so clamp it to 0:
+            self.save_as_minimum_version = max(
+                0, int(resolved_settings.get("saveas_minimum_version"))
+            )
+        except (TypeError, ValueError):
+            self.save_as_minimum_version = 1
         self.version_compare_ignore_fields = resolved_settings.get(
             "version_compare_ignore_fields", []
         )

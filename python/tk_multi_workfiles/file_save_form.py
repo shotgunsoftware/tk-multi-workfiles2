@@ -33,6 +33,19 @@ from .errors import MissingTemplatesError
 from .actions.save_as_file_action import SaveAsFileAction
 
 
+def _get_next_version(file_versions, min_version):
+    """
+    Determine the next available version number for a work file.
+
+    :param file_versions: List of existing version numbers, may be empty.
+    :param min_version: Minimum version number that can be used for a new file.
+    :returns: The next version number to use.
+    """
+    if not file_versions:
+        return min_version
+    return max(max(file_versions) + 1, min_version)
+
+
 class FileSaveForm(FileFormBase):
     """
     UI for saving a work file
@@ -285,9 +298,13 @@ class FileSaveForm(FileFormBase):
         )
 
         # update version controls:
-        version = result.get("version") or 1
-        next_version = result.get("next_version") or 1
-        self._update_version_spinner(version, next_version)
+        min_version = self._get_minimum_save_as_version()
+        version = result.get("version")
+        next_version = result.get("next_version")
+        self._update_version_spinner(
+            min_version if version is None else version,
+            min_version if next_version is None else next_version,
+        )
 
         self._enable_save()
 
@@ -331,7 +348,7 @@ class FileSaveForm(FileFormBase):
         self, env, name, version, use_next_version, ext, require_path=False
     ):
         """
-        :returns:   Tuple containing (path, min_version)
+        :returns:   Dictionary containing the path, version and next_version
         :raises:    Error if something goes wrong!
         """
         app = sgtk.platform.current_bundle()
@@ -413,8 +430,7 @@ class FileSaveForm(FileFormBase):
                     raise TankError("Failed to find files for this work area: %s" % e)
                 file_versions = [f.version for f in files]
 
-            max_version = max(file_versions or [0])
-            next_version = max_version + 1
+            next_version = _get_next_version(file_versions, env.save_as_minimum_version)
 
             # update version:
             version = next_version if use_next_version else max(version, next_version)
@@ -446,6 +462,14 @@ class FileSaveForm(FileFormBase):
             self._ui.version_spinner.setValue(version)
         finally:
             self._ui.version_spinner.blockSignals(signals_blocked)
+
+    def _get_minimum_save_as_version(self):
+        """
+        :returns: The minimum version that can be used to save in the current work area.
+        """
+        if self._current_env:
+            return self._current_env.save_as_minimum_version
+        return 1
 
     def _update_extension_menu(self, ext, block_signals=True):
         """ """
@@ -561,14 +585,18 @@ class FileSaveForm(FileFormBase):
 
         if version_is_used:
             # update version spinner
-            version = fields.get("version", 1)
+            min_version = self._get_minimum_save_as_version()
+            version = fields.get("version")
+            next_version = (
+                min_version if version is None else max(version + 1, min_version)
+            )
             # update the version spinner:
             use_next_version = self._ui.use_next_available_cb.isChecked()
-            version_to_set = version + 1
+            version_to_set = next_version
             if not use_next_version:
                 spinner_version = self._ui.version_spinner.value()
                 version_to_set = max(version_to_set, spinner_version)
-            self._update_version_spinner(version_to_set, version + 1)
+            self._update_version_spinner(version_to_set, next_version)
 
     def _on_work_area_changed(self, env):
         """ """
@@ -629,6 +657,11 @@ class FileSaveForm(FileFormBase):
             self._ui.version_label.setVisible(version_is_used)
             self._ui.version_spinner.setVisible(version_is_used)
             self._ui.use_next_available_cb.setVisible(version_is_used)
+            if version_is_used:
+                # make sure the version spinner can't go below the minimum version:
+                self._ui.version_spinner.setMinimum(
+                    self._current_env.save_as_minimum_version
+                )
 
     def _on_expand_toggled(self, checked):
         """ """
@@ -726,7 +759,7 @@ class FileSaveForm(FileFormBase):
                 # a while to filter through to the UI!
                 name_is_used = "name" in self._current_env.work_template.keys
                 msg = ""
-                if version_to_save == 1:
+                if version_to_save == self._get_minimum_save_as_version():
                     if name_is_used and name:
                         msg = (
                             "We didn't find any existing versions of the file '%s' "
